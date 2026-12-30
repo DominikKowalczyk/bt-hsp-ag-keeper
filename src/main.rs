@@ -16,7 +16,6 @@ const RNRSERVICE_DELETE: i32 = 2;
 const BT_PORT_ANY: u32 = u32::MAX;
 const INVALID_SOCKET: usize = usize::MAX;
 const ERROR_ALREADY_EXISTS: u32 = 183;
-const INFINITE: u32 = 0xFFFF_FFFF;
 
 static STOP_REQUESTED: AtomicBool = AtomicBool::new(false);
 
@@ -70,6 +69,9 @@ extern "system" {
     fn socket(af: i32, sock_type: i32, protocol: i32) -> usize;
     fn bind(s: usize, name: *const SockAddrBth, namelen: i32) -> i32;
     fn listen(s: usize, backlog: i32) -> i32;
+    fn accept(s: usize, addr: *mut SockAddrBth, addrlen: *mut i32) -> usize;
+    fn recv(s: usize, buf: *mut u8, len: i32, flags: i32) -> i32;
+    fn send(s: usize, buf: *const u8, len: i32, flags: i32) -> i32;
     fn getsockname(s: usize, name: *mut SockAddrBth, namelen: *mut i32) -> i32;
     fn closesocket(s: usize) -> i32;
     fn WSASetServiceW(lpqs_reg_info: *mut WsaQuerySetW, ess_operation: i32, dw_control_flags: u32) -> i32;
@@ -82,7 +84,6 @@ extern "system" {
     fn GetLastError() -> u32;
     fn CloseHandle(h_object: *mut c_void) -> i32;
     fn SetConsoleCtrlHandler(handler: Option<extern "system" fn(u32) -> i32>, add: i32) -> i32;
-    fn Sleep(dw_milliseconds: u32);
 }
 
 extern "system" fn ctrl_handler(_ctrl_type: u32) -> i32 {
@@ -278,20 +279,48 @@ fn main() {
         }
     }
 
-    if let Some(_active_reg) = reg {
+    if let Some(active_reg) = reg {
         if self_test {
             thread::sleep(Duration::from_millis(500));
             eprintln!("Self-test passed; unregistering cleanly.");
-        } else if cfg!(debug_assertions) {
+        } else {
+            // Block in kernel accept() at 0.00% CPU until the headset connects to HSP AG (0x1112).
+            // Reply "\r\nOK\r\n" to any HSP AT command so the headset completes HSP immediately
+            // and proceeds straight to A2DP stereo audio without timing out.
+            let ok_reply = b"\r\nOK\r\n";
             while !STOP_REQUESTED.load(Ordering::SeqCst) {
-                thread::sleep(Duration::from_millis(250));
+                let mut peer: SockAddrBth = unsafe { zeroed() };
+                let mut peer_len = size_of::<SockAddrBth>() as i32;
+                let client = unsafe { accept(active_reg.sock, &mut peer, &mut peer_len) };
+                if client == INVALID_SOCKET {
+                    if STOP_REQUESTED.load(Ordering::SeqCst) {
+                        break;
+                    }
+                    thread::sleep(Duration::from_millis(250));
+                    continue;
+                }
+                let peer_addr = peer.bt_addr;
+                eprintln!("HSP AG client connected: {:012X}", peer_addr);
+                let mut buf = [0u8; 256];
+                loop {
+                    let n = unsafe { recv(client, buf.as_mut_ptr(), buf.len() as i32, 0) };
+                    if n <= 0 {
+                        break;
+                    }
+                    if cfg!(debug_assertions) {
+                        let cmd = String::from_utf8_lossy(&buf[..n as usize]);
+                        eprintln!("  RX ({n}B): {:?}", cmd);
+                    }
+                    unsafe {
+                        send(client, ok_reply.as_ptr(), ok_reply.len() as i32, 0);
+                    }
+                }
+                unsafe { closesocket(client) };
+                eprintln!("HSP AG client disconnected: {:012X}", peer_addr);
             }
             eprintln!("Shutting down cleanly.");
-        } else {
-            // Release silent background mode: 0.00% CPU, zero wakeups until logoff/termination
-            unsafe { Sleep(INFINITE) };
         }
-        // _active_reg drops here -> RNRSERVICE_DELETE + closesocket
+        // active_reg drops here -> RNRSERVICE_DELETE + closesocket
     } else {
         unsafe {
             WSACleanup();
