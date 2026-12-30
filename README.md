@@ -14,6 +14,8 @@ WH-CH510 -> Windows:  HCI Disconnect (Reason 0x13: Remote User Terminated)
 
 Modern Windows 11 builds advertise **`0x110A`** (A2DP Audio Source) and **`0x111F`** (HFP Hands-Free AG), but no longer advertise **`0x1112`**. Because the WH-CH510 has no companion app or firmware updates, it immediately hangs up instead of proceeding to A2DP stereo audio.
 
+See [docs/INVESTIGATION.md](docs/INVESTIGATION.md) for the full write-up: which common Reddit/SuperUser fixes were tested and why they fail, the raw Windows ETW HCI/SDP packet decode, and a 5-line command to check if your own headset has the same issue.
+
 ## How It Works
 
 1. Binds a local Bluetooth RFCOMM listening socket (`AF_BTH`, `BT_PORT_ANY`).
