@@ -29,9 +29,9 @@ See [docs/INVESTIGATION.md](docs/INVESTIGATION.md) for the full write-up: which 
 - **Single-instance guard** via a per-user mutex (`Local\bt-hsp-ag-keeper-0x1112`).
 - **Silent release build** (`windows_subsystem = "windows"`) with startup retry if Bluetooth is still initializing at Windows login.
 
-## Build & Test
+## Download or Build
 
-Requires the Rust MSVC toolchain on Windows (`x86_64-pc-windows-msvc`):
+Download the prebuilt `bt-hsp-ag-keeper.exe` from [Releases](https://github.com/DominikKowalczyk/bt-hsp-ag-keeper/releases), or build from source with the Rust MSVC toolchain on Windows (`x86_64-pc-windows-msvc`):
 
 ```powershell
 cargo test
