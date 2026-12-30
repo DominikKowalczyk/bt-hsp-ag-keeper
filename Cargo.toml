@@ -1,0 +1,13 @@
+[package]
+name = "bt-hsp-ag-keeper"
+version = "0.1.0"
+edition = "2021"
+description = "Keeps Bluetooth SDP UUID 0x1112 (HSP Audio Gateway) advertised on Windows 11 so Sony WH-CH510 headphones auto-reconnect."
+license = "MIT"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"
